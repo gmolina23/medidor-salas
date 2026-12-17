@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#004379">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Medidor de salas">
+<title>Medidor acústico de salas</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header><h1>Medidor acústico de salas</h1></header>
+
+<main>
+<!-- =============== MEDIR =============== -->
+<section id="v-medir">
+  <div class="campo"><label for="sala">Sala y posición</label><input id="sala" placeholder="Aula, posición 1" autocomplete="off"></div>
+
+  <fieldset class="seg" id="modo"><legend>Cómo medir</legend>
+    <label><input type="radio" name="modo" value="dos" checked><span>Dos móviles</span></label>
+    <label><input type="radio" name="modo" value="uno"><span>Un móvil</span></label>
+    <label><input type="radio" name="modo" value="sim"><span>Simulación</span></label>
+  </fieldset>
+  <fieldset class="seg" id="dur"><legend>Duración del barrido</legend>
+    <label><input type="radio" name="dur" value="1"><span>1 s</span></label>
+    <label><input type="radio" name="dur" value="5" checked><span>5 s</span></label>
+    <label><input type="radio" name="dur" value="10"><span>10 s</span></label>
+  </fieldset>
+
+  <div class="panel" data-modo="dos">
+    <p>Abre esta página en los dos móviles, con la <b>misma duración</b>. Separa los móviles al menos 2 m. Primero graba uno y después emite el otro.</p>
+    <div class="dosbot"><button class="pri" id="b-grabar">Este graba</button><button class="pri alt" id="b-emitir">Este emite</button></div>
+  </div>
+  <div class="panel" data-modo="uno" hidden>
+    <p>El móvil emite y graba a la vez. Déjalo sobre una mesa con el altavoz libre y no hagas ruido. C50 y D50 no son representativos así, porque el altavoz está pegado al micrófono.</p>
+    <button class="pri" id="b-uno">Medir la sala</button>
+  </div>
+  <div class="panel" data-modo="sim" hidden>
+    <p>Prueba toda la cadena con una sala inventada de T conocido, sin usar el micrófono.</p>
+    <label class="desl">T de la sala a 1 kHz: <output id="o-sim">0,70 s</output><input type="range" id="r-sim" min="0.3" max="3" step="0.05" value="0.7"></label>
+    <label class="desl">Relación señal a ruido: <output id="o-snr">40 dB</output><input type="range" id="r-snr" min="0" max="60" step="5" value="40"></label>
+    <button class="pri" id="b-sim">Simular medida</button>
+  </div>
+
+  <div id="estado" role="status" aria-live="polite"></div>
+  <div id="medidor" hidden><div class="vu"><i id="vu"></i></div><span id="vut"></span></div>
+  <button id="b-parar" class="sec" hidden>Parar y analizar</button>
+  <button id="b-cancelar" class="enl" hidden>Cancelar</button>
+
+  <details><summary>Probar el volumen</summary>
+    <p>Suena un ruido de 4 s con el micrófono abierto. Sube el volumen del móvil <b>mientras suena</b>: el iPhone guarda un volumen distinto cuando usa el micrófono. Lo ideal es entre −20 y −3 dB.</p>
+    <button class="sec" id="b-vol">Probar volumen y micrófono</button></details>
+  <details><summary>Usar una grabación .wav</summary>
+    <p>Sirve para emitir con un altavoz externo y grabar con otro equipo. El barrido grabado tiene que tener la duración elegida arriba.</p>
+    <button class="sec" id="b-ess">Guardar el barrido .wav</button>
+    <label class="sec boton">Abrir grabación<input type="file" id="f-wav" accept="audio/*,.wav"></label></details>
+  <details><summary>Dimensiones de la sala (opcional)</summary>
+    <p>Para calcular el volumen y los modos propios.</p>
+    <div class="tres"><label>Largo (m)<input id="d-l" inputmode="decimal"></label><label>Ancho (m)<input id="d-a" inputmode="decimal"></label><label>Alto (m)<input id="d-h" inputmode="decimal"></label></div></details>
+</section>
+
+<!-- =============== RESULTADOS =============== -->
+<section id="v-res" hidden>
+  <div id="vacio" class="vacio">Todavía no hay ninguna medida.</div>
+  <div id="res" hidden>
+    <p class="sub" id="r-tit"></p>
+    <div class="hero"><div><strong id="r-t"></strong><span>T medio de 500, 1000 y 2000 Hz</span></div><div id="r-ver"></div></div>
+    <div class="campo"><label for="lim">Comparar con el CTE DB-HR</label>
+      <select id="lim"><option value="0.7">Aula vacía sin muebles, &lt; 350 m³: 0,7 s</option><option value="0.5">Aula vacía con todas las butacas, &lt; 350 m³: 0,5 s</option><option value="0.9">Restaurante o comedor vacío: 0,9 s</option><option value="0">Sin límite</option></select></div>
+    <div id="avisos"></div>
+    <h2>Tiempo de reverberación por bandas</h2><div class="gr"><canvas id="g-t"></canvas></div>
+    <p class="nota">Azul oscuro: banda fiable. Azul claro: poco margen sobre el ruido (&lt; 35 dB) o B·T ≤ 16.</p>
+    <h2>Curva de caída</h2><div class="chips" id="chips"></div><div class="gr"><canvas id="g-s"></canvas></div><p class="nota" id="n-s"></p>
+    <h2>Respuesta al impulso h[n]</h2><div class="gr"><canvas id="g-h"></canvas></div>
+    <h2>Respuesta en frecuencia |H(f)|</h2>
+    <fieldset class="seg" id="rangof"><legend class="oculto">Rango</legend><label><input type="radio" name="rf" value="todo" checked><span>20 Hz – 20 kHz</span></label><label><input type="radio" name="rf" value="graves"><span>Graves y modos</span></label></fieldset>
+    <div class="gr"><canvas id="g-f"></canvas></div><p class="nota" id="n-f"></p>
+    <h2>Todos los valores</h2><div class="tabla"><table id="tab"></table></div>
+    <p class="nota" id="n-d"></p>
+    <div class="bots"><button class="pri" id="b-guardar">Añadir a la media de la sala</button>
+      <button class="sec" data-exp="h">h[n] .wav</button><button class="sec" data-exp="y">Grabación .wav</button><button class="sec" data-exp="csv">Tabla .csv</button><button class="sec" data-exp="json">Datos .json</button></div>
+  </div>
+</section>
+
+<!-- =============== MEDIA =============== -->
+<section id="v-pos" hidden>
+  <p>Media de varias posiciones de la misma sala. Los bigotes son ±1 desviación típica.</p>
+  <div class="gr"><canvas id="g-m"></canvas></div><div id="lista"></div>
+  <div class="bots"><button class="sec" id="b-csvm">Guardar media .csv</button><button class="enl" id="b-borra">Vaciar la lista</button></div>
+</section>
+
+<!-- =============== COMPROBAR =============== -->
+<section id="v-val" hidden>
+  <p>Comprueba en este móvil que los bloques de señal funcionan y cuánto tardan.</p>
+  <button class="pri" id="b-val">Ejecutar comprobación</button><div id="val"></div>
+</section>
+</main>
+
+<nav><button data-v="medir" aria-current="page">Medir</button><button data-v="res">Resultados</button><button data-v="pos">Media</button><button data-v="val">Comprobar</button></nav>
+<script src="js/dsp.js"></script><script src="js/wav.js"></script><script src="js/audio.js"></script><script src="js/graficas.js"></script><script src="js/app.js"></script>
+</body>
+</html>
