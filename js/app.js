@@ -172,15 +172,15 @@ function pinta() {
   if (r.h.length / r.p.fs < 0.8) av.push('Se paró la grabación demasiado pronto y falta parte de la cola. Espera 2 s después del barrido.');
   if (V > 350 && (lim === 0.7 || lim === 0.5)) av.push('La sala supera los 350 m³: estos límites no se le aplican.');
   $('avisos').replaceChildren(...av.map(t => Object.assign(document.createElement('div'), { className: 'aviso', textContent: t })));
-  GRAF.barras($('g-t'), r.bandas.map(b => ({ fc: b.fc, v: b.T20 || 0, ok: b.valida })), lim);
+  GRAF.barras($('g-t'), r.bandas.map(b => ({ fc: b.fc, v: b.visible ? b.T20 : 0, ok: b.valida })), lim);
   $('chips').replaceChildren(...r.bandas.map(b => {
     const c = document.createElement('button'); c.textContent = b.fc >= 1000 ? b.fc / 1000 + 'k' : b.fc; c.setAttribute('aria-pressed', b.fc === banda);
     c.onclick = () => { banda = b.fc; pintaCaida(); [...$('chips').children].forEach(k => k.setAttribute('aria-pressed', k === c)); }; return c;
   }));
   pintaCaida(); pintaH(); pintaF();
-  const un = info.omite > 0, C = b => un ? '–' : num(b.C50, 1), D = b => un ? '–' : num(100 * b.D50, 0);
+  const un = info.omite > 0, C = b => un ? '–' : num(b.C50, 1), D = b => un || b.D50 == null ? '–' : num(100 * b.D50, 0);
   $('tab').innerHTML = '<tr><th>Hz</th><th>T20 (s)</th><th>EDT (s)</th><th>T30 (s)</th><th>C50 (dB)</th><th>D50 (%)</th><th>Margen (dB)</th><th>r²</th></tr>' +
-    r.bandas.map(b => `<tr class="${b.valida ? '' : 'no'}"><td>${b.fc}</td><td>${num(b.T20, 2)}</td><td>${num(b.EDT, 2)}</td><td>${num(b.T30, 2)}</td><td>${C(b)}</td><td>${D(b)}</td><td>${num(b.rango, 0)}</td><td>${num(b.r2, 4)}</td></tr>`).join('');
+    r.bandas.map(b => `<tr class="${b.valida ? '' : 'no'}"><td>${b.fc}</td><td>${num(b.visible ? b.T20 : null, 2)}</td><td>${num(b.EDT, 2)}</td><td>${num(b.T30, 2)}</td><td>${C(b)}</td><td>${D(b)}</td><td>${num(b.rango, 0)}</td><td>${num(b.r2, 4)}</td></tr>`).join('');
   $('n-d').textContent = (r.arm.length ? 'Distorsión armónica (0,5–2 kHz): ' + r.arm.map(a => `armónico ${a.k}, ${num(a.dB, 0)} dB`).join('; ') + '. ' : '') +
     `FFT de 2^${Math.log2(r.NFFT)} puntos; deconvolución en ${num(r.msDeconv, 0)} ms y análisis completo en ${num(r.msTotal, 0)} ms.`;
   $('b-guardar').disabled = ultimo.guardada; $('b-guardar').textContent = ultimo.guardada ? 'Añadida a la media' : 'Añadir a la media de la sala';
@@ -191,7 +191,7 @@ function pintaCaida() {
   const x = [], e = []; let max = 0;                       // energía media cada 5 ms
   for (let n = n0; n + M <= hb.length; n += M) { let s = 0; for (let i = 0; i < M; i++) s += hb[n + i] ** 2; x.push((n - n0) / fs); e.push(s / M); max = Math.max(max, s / M); }
   const sx = [], sy = []; for (let i = 0; i < b.curva.length; i += 240) { sx.push(i / fs); sy.push(b.curva[i]); }
-  const tmax = Math.min((hb.length - n0) / fs, Math.max(0.3, (b.T20 || 1) * 1.3)), rc = b.recta;
+  const tmax = Math.min((hb.length - n0) / fs, Math.max(0.3, (b.visible ? b.T20 : 1) * 1.3)), rc = b.visible ? b.recta : null;
   GRAF.lineas($('g-s'), { x: [0, tmax], y: [-70, 0], tx: pasos(tmax), ty: [0, -20, -40, -60], ex: 'Tiempo (s)', ey: 'Nivel (dB)',
     series: [{ x, y: e.map(v => 10 * Math.log10(v / max + 1e-12)), color: GRAF.C.claro, ancho: 1 }, { x: sx, y: sy, color: GRAF.C.azul, ancho: 2.5 },
       ...(rc ? [{ x: [0, tmax], y: [rc.a, rc.a + rc.b * tmax], color: GRAF.C.oro, ancho: 2, raya: [6, 4] }] : [])] });
@@ -218,7 +218,7 @@ $('lim').onchange = pinta; $('rangof').onchange = pintaF;
 let anchoPrev = innerWidth; addEventListener('resize', () => { if (innerWidth !== anchoPrev) { anchoPrev = innerWidth; if (!$('v-res').hidden) pinta(); if (!$('v-pos').hidden) pintaMedia(); } });
 
 /* ---------- exportación ---------- */
-const limpio = s => s.normalize('NFD').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '') || 'sala';
+const limpio = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '_').replace(/^_|_$/g, '') || 'sala';
 document.querySelectorAll('[data-exp]').forEach(b => b.onclick = () => {
   const { r, y, sala, info, fecha } = ultimo, n = `${limpio(sala)}_${r.p.T}s`, c = v => v == null ? '' : String(+v.toFixed(5)).replace('.', ',');
   const campos = ['fc', 'T20', 'EDT', 'T30', 'C50', 'D50', 'rango', 'r2', 'BT'];

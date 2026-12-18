@@ -304,7 +304,8 @@ function claridad(hb, n0, fin, fs, ruido) {
   const n50 = n0 + Math.round(0.05 * fs);
   let tem = 0, tar = 0;
   for (let n = n0; n < fin; n++) { const v = hb[n] * hb[n] - ruido; if (n < n50) tem += v; else tar += v; }
-  tar = Math.max(tar, 1e-300);
+  // si, al restar el ruido, una de las dos energías queda negativa, la banda es solo ruido
+  if (!(tem > 0) || !(tar > 0)) return { C50: null, D50: null };
   return { C50: 10 * Math.log10(tem / tar), D50: tem / (tem + tar) };
 }
 
@@ -324,14 +325,17 @@ function analizaBandas(h, n0, fs, omite, bandas) {
     // sin 25 dB de margen la caída de -5 a -25 dB no existe: mejor sin dato que un número absurdo
     const t20 = S.rango >= 25 ? tiempoCaida(S.curva, -5, -25, fs) : null;
     const t30 = S.rango >= 45 ? tiempoCaida(S.curva, -5, -35, fs) : null;
-    const edt = tiempoCaida(S.curva, 0, -10, fs);
-    const { C50, D50 } = claridad(hb, n0, S.corte, fs, S.ruido);
+    // con menos de 20 dB de margen, EDT y C50 son ruido: no se dan
+    const edt = S.rango >= 20 ? tiempoCaida(S.curva, 0, -10, fs) : null;
+    const { C50, D50 } = S.rango >= 20 ? claridad(hb, n0, S.corte, fs, S.ruido) : { C50: null, D50: null };
     const BT = t20 ? fc / Math.SQRT2 * t20.T : 0;                   // B = fc/√2
     return {
       fc, T20: t20 && t20.T, r2: t20 && t20.r2, recta: t20, T30: t30 && t30.T,
       EDT: edt && edt.T, C50, D50, rango: S.rango, BT, curva: S.curva,
-      // criterios de ISO 3382-2: 35 dB de margen para T20 y B·T > 16
-      valida: !!t20 && S.rango >= 35 && BT > 16
+      // criterios de ISO 3382-2: 35 dB de margen y B·T > 16; además, caída recta (r² ≥ 0,95)
+      valida: !!t20 && S.rango >= 35 && BT > 16 && t20.r2 >= 0.95,
+      // en pantalla solo se enseña un T20 que al menos sea una recta y más lento que el filtro
+      visible: !!t20 && BT > 16 && t20.r2 >= 0.95
     };
   });
 }
