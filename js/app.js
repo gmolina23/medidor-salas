@@ -161,6 +161,9 @@ function pinta() {
   $('vacio').hidden = !!ultimo; $('res').hidden = !ultimo; if (!ultimo) return;
   const { r, info, sala, fecha, dim } = ultimo, lim = +$('lim').value, V = dim && dim[0] * dim[1] * dim[2];
   $('r-tit').textContent = `${sala} · ${info.modo} · barrido de ${r.p.T} s · ${fecha.toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })}` + (V ? ` · ${num(V, 0)} m³` : '');
+  // el T medio solo tiene sentido si las tres bandas centrales dan una caída recta
+  const centrales = [500, 1000, 2000].map(f => r.bandas.find(b => b.fc === f));
+  if (!centrales.every(b => b && b.visible)) r.Tm = null;
   $('r-t').textContent = r.Tm ? num(r.Tm, 2) + ' s' : 'Sin dato';
   // el DB-HR se comprueba con una cifra decimal
   const cumple = r.Tm && Math.round(r.Tm * 10) / 10 <= lim + 1e-9;
@@ -180,7 +183,7 @@ function pinta() {
   pintaCaida(); pintaH(); pintaF();
   const un = info.omite > 0, C = b => un ? '–' : num(b.C50, 1), D = b => un || b.D50 == null ? '–' : num(100 * b.D50, 0);
   $('tab').innerHTML = '<tr><th>Hz</th><th>T20 (s)</th><th>EDT (s)</th><th>T30 (s)</th><th>C50 (dB)</th><th>D50 (%)</th><th>Margen (dB)</th><th>r²</th></tr>' +
-    r.bandas.map(b => `<tr class="${b.valida ? '' : 'no'}"><td>${b.fc}</td><td>${num(b.visible ? b.T20 : null, 2)}</td><td>${num(b.EDT, 2)}</td><td>${num(b.T30, 2)}</td><td>${C(b)}</td><td>${D(b)}</td><td>${num(b.rango, 0)}</td><td>${num(b.r2, 4)}</td></tr>`).join('');
+    r.bandas.map(b => `<tr class="${b.valida ? '' : 'no'}"><td>${b.fc}</td><td>${num(b.visible ? b.T20 : null, 2)}</td><td>${num(b.visible ? b.EDT : null, 2)}</td><td>${num(b.T30, 2)}</td><td>${C(b)}</td><td>${D(b)}</td><td>${num(b.rango, 0)}</td><td>${num(b.r2, 4)}</td></tr>`).join('');
   $('n-d').textContent = (r.arm.length ? 'Distorsión armónica (0,5–2 kHz): ' + r.arm.map(a => `armónico ${a.k}, ${num(a.dB, 0)} dB`).join('; ') + '. ' : '') +
     `FFT de 2^${Math.log2(r.NFFT)} puntos; deconvolución en ${num(r.msDeconv, 0)} ms y análisis completo en ${num(r.msTotal, 0)} ms.`;
   $('b-guardar').disabled = ultimo.guardada; $('b-guardar').textContent = ultimo.guardada ? 'Añadida a la media' : 'Añadir a la media de la sala';
